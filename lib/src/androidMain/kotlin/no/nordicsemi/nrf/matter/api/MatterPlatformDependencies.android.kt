@@ -1,5 +1,11 @@
 package no.nordicsemi.nrf.matter.api
 
+import no.nordicsemi.nrf.matter.chip.AccessControllerImpl
+import no.nordicsemi.nrf.matter.chip.ThreadBorderRouterClientImpl
+import no.nordicsemi.nrf.matter.controller.ThreadBorderRouterClient
+import no.nordicsemi.nrf.matter.commission.AndroidDirectCommissioner
+import no.nordicsemi.nrf.matter.commission.DirectCommissioner
+import no.nordicsemi.nrf.matter.controller.AccessController
 import android.content.Context
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -65,4 +71,14 @@ internal class AndroidPlatformDependencies : MatterPlatformDependencies {
     override val errorCodeMapper = MatterErrorCodeMapper { it.toMatterErrorCode() }
 
     override val commissioningTaskProvider: CommissioningTaskProvider = AndroidCommissioningTaskProvider()
+
+    override val accessController: AccessController by lazy { AccessControllerImpl(chipClient) }
+
+    override val threadBorderRouterClient: ThreadBorderRouterClient by lazy {
+        ThreadBorderRouterClientImpl(chipClient)
+    }
+
+    override val directCommissioner: DirectCommissioner by lazy {
+        AndroidDirectCommissioner(chipClient)
+    }
 }

@@ -1,5 +1,8 @@
 package no.nordicsemi.nrf.matter.api
 
+import no.nordicsemi.nrf.matter.commission.DirectCommissioner
+import no.nordicsemi.nrf.matter.controller.AccessController
+import no.nordicsemi.nrf.matter.controller.ThreadBorderRouterClient
 import kotlinx.coroutines.CoroutineDispatcher
 import no.nordicsemi.nrf.matter.binding.BindingDataSource
 import no.nordicsemi.nrf.matter.cluster.MatterClient
@@ -23,4 +26,7 @@ interface MatterPlatformDependencies {
 
     val errorCodeMapper: MatterErrorCodeMapper
     val commissioningTaskProvider: CommissioningTaskProvider
+    val accessController: AccessController
+    val directCommissioner: DirectCommissioner
+    val threadBorderRouterClient: ThreadBorderRouterClient
 }

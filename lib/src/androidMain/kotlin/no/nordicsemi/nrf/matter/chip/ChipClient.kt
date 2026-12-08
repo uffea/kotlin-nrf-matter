@@ -9,6 +9,7 @@ import chip.devicecontroller.ControllerParams
 import chip.devicecontroller.GetConnectedDeviceCallbackJni
 import chip.devicecontroller.ICDRegistrationInfo
 import chip.devicecontroller.InvokeCallback
+import chip.devicecontroller.NetworkCredentials
 import chip.devicecontroller.ReportCallback
 import chip.devicecontroller.ResubscriptionAttemptCallback
 import chip.devicecontroller.WriteAttributesCallback
@@ -125,7 +126,7 @@ class ChipClient(
         }
 
         AndroidChipPlatform(
-            AndroidBleManager(),
+            AndroidBleManager(context),
             AndroidNfcCommissioningManager(),
             PreferencesKeyValueStoreManager(context),
             PreferencesConfigurationManager(context),
@@ -437,6 +438,76 @@ class ChipClient(
                 .build()
 
             chipDeviceController.commissionDevice(deviceId.longValue, commissionParameters)
+        }
+    }
+
+    /**
+     * Discovers a commissionable node by its setup code and commissions it.
+     *
+     * With [threadDataset] `null`, only the IP network is searched (DNS-SD `_matterc._udp`) and
+     * no network credentials are provisioned. Otherwise the node is also searched for over
+     * Bluetooth LE and provisioned with the given Thread active operational dataset.
+     *
+     * @param deviceId The node ID to assign to the device.
+     * @param setupCode The QR code payload (`MT:...`) or the manual pairing code.
+     * @throws IllegalStateException If PASE or commissioning completes with a non-zero error code.
+     */
+    suspend fun awaitPairDeviceWithCode(
+        deviceId: DeviceId,
+        setupCode: String,
+        networkCredentials: NetworkCredentials? = null,
+    ) {
+        return suspendCancellableCoroutine { continuation ->
+            chipDeviceController.setCompletionListener(
+                object : BaseCompletionListener() {
+                    override fun onPairingComplete(errorCode: Long) {
+                        super.onPairingComplete(errorCode)
+                        if (errorCode != 0L && continuation.isActive) {
+                            continuation.resumeWithException(
+                                IllegalStateException("PASE with the device failed with error code [$errorCode]")
+                            )
+                        }
+                    }
+
+                    override fun onCommissioningComplete(nodeId: Long, errorCode: Long) {
+                        super.onCommissioningComplete(nodeId, errorCode)
+                        if (!continuation.isActive) return
+                        if (errorCode != 0L) {
+                            continuation.resumeWithException(
+                                IllegalStateException("Commissioning failed with error code [$errorCode]")
+                            )
+                        } else {
+                            continuation.resume(Unit)
+                        }
+                    }
+
+                    override fun onError(error: Throwable) {
+                        super.onError(error)
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(error)
+                        }
+                    }
+                })
+
+            NordicLogger.info(
+                "Commissioning node ${deviceId.stringValue} " + when {
+                    networkCredentials == null -> "on-network"
+                    networkCredentials.wiFiCredentials != null -> "over BLE onto Wi-Fi"
+                    else -> "over BLE onto a Thread network"
+                },
+                tag = TAG
+            )
+            chipDeviceController.pairDeviceWithCode(
+                deviceId.longValue,
+                setupCode,
+                /* discoverOnce = */ false,
+                /* useOnlyOnNetworkDiscovery = */ networkCredentials == null,
+                CommissionParameters.Builder().setNetworkCredentials(networkCredentials).build(),
+            )
+
+            continuation.invokeOnCancellation {
+                chipDeviceController.stopDevicePairing(deviceId.longValue)
+            }
         }
     }
 

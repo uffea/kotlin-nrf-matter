@@ -62,9 +62,25 @@ data class Device(
     val name: String? = null,
     val basicInformation: BasicInformation = BasicInformation(),
     val endpoints: List<Endpoint> = emptyList(),
+    /**
+     * `true` for a fabric member that controls other nodes, such as the nRF7120 Border Router
+     * with a Matter controller. The app grants it access in the ACL of every other device.
+     */
+    val isController: Boolean = false,
 ) {
     val deviceType: DeviceType
         get() = endpoints.deviceType()
+
+    /**
+     * `true` for a Thread Border Router that can be managed over Matter (it serves the Thread
+     * Border Router Management cluster), such as the nRF7120 Hub.
+     */
+    val isThreadBorderRouter: Boolean
+        get() = endpoints.any { THREAD_BORDER_ROUTER_MANAGEMENT_CLUSTER_ID in it.serverClusters }
+
+    companion object {
+        const val THREAD_BORDER_ROUTER_MANAGEMENT_CLUSTER_ID = 0x0452L
+    }
 }
 
 enum class SupportedDeviceType(val value: DeviceType) {

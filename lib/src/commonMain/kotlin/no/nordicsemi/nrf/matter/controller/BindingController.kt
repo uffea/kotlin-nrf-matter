@@ -9,6 +9,8 @@ interface BindingController {
         sourceEndpoint: Int,
         targetNodeId: DeviceId,
         targetEndpoint: Int,
-        clusterId: Long
+        clusterId: Long,
+        /** Node IDs of the fabric's devices; ACL entries of other (removed) nodes may be dropped. */
+        knownNodeIds: Set<Long> = emptySet(),
     )
 }

@@ -36,9 +36,10 @@ internal class BindingControllerImpl(
         sourceEndpoint: Int,
         targetNodeId: DeviceId,
         targetEndpoint: Int,
-        clusterId: Long
+        clusterId: Long,
+        knownNodeIds: Set<Long>,
     ) {
-        bind(sourceNodeId.longValue, sourceEndpoint, targetNodeId.longValue, targetEndpoint, clusterId)
+        bind(sourceNodeId.longValue, sourceEndpoint, targetNodeId.longValue, targetEndpoint, clusterId, knownNodeIds)
     }
 
     private suspend fun bind(
@@ -47,6 +48,7 @@ internal class BindingControllerImpl(
         lightNodeId: Long,
         lightEndpoint: Int,
         clusterId: Long,
+        knownNodeIds: Set<Long>,
     ) {
         val switchPtr = chipClient.getConnectedDevicePointer(switchNodeId)
         val lightPtr = chipClient.getConnectedDevicePointer(lightNodeId)
@@ -55,7 +57,8 @@ internal class BindingControllerImpl(
         grantOperateAccess(
             devicePtr = lightPtr,
             switchNodeId = switchNodeId,
-            clusterId = clusterId
+            clusterId = clusterId,
+            knownNodeIds = knownNodeIds,
         )
 
         // Binding (SWITCH)
@@ -88,6 +91,7 @@ internal class BindingControllerImpl(
         devicePtr: Long,
         switchNodeId: Long,
         clusterId: Long,
+        knownNodeIds: Set<Long>,
     ) {
         val cluster = ChipClusters.AccessControlCluster(devicePtr, ROOT_ENDPOINT)
 
@@ -123,26 +127,52 @@ internal class BindingControllerImpl(
             lightSwitchFabricIndex = it
         }
 
-        // Create new ACL entry
-        val newEntry = ChipStructs.AccessControlClusterAccessControlEntryStruct(
-            /* privilege */ 3, // Operate
-            /* authMode */ 2,  // CASE
-            /* subjects */
-            arrayListOf(switchNodeId),
-            /* targets */
-            arrayListOf(
-                ChipStructs.AccessControlClusterAccessControlTargetStruct(
-                    clusterId, // cluster (OnOff)
-                    null,    // endpoint
-                    null     // deviceType
-                )
-            ),
-            /* fabricIndex */
-            fabricIndex
+        // Devices allow only a few ACL entries per fabric (often 4), so drop Operate entries
+        // left behind by switches that have since been removed from the fabric.
+        if (knownNodeIds.isNotEmpty()) {
+            val removed = existingAcl.removeAll { entry ->
+                entry != null && entry.privilege == PRIVILEGE_OPERATE &&
+                        entry.authMode == AUTH_MODE_CASE &&
+                        entry.subjects?.isNotEmpty() == true &&
+                        entry.subjects!!.none { it == switchNodeId || it in knownNodeIds }
+            }
+            if (removed) NordicLogger.debug("Removed ACL entries of removed nodes", tag = TAG)
+        }
+
+        val newTarget = ChipStructs.AccessControlClusterAccessControlTargetStruct(
+            clusterId, // cluster
+            null,      // endpoint
+            null       // deviceType
         )
 
-        // Append
-        existingAcl.add(newEntry)
+        // Add the cluster to the switch's own Operate entry, if it has one, so that binding
+        // several clusters (OnOff, LevelControl) uses one ACL entry.
+        val ownIndex = existingAcl.indexOfFirst { entry ->
+            entry != null && entry.privilege == PRIVILEGE_OPERATE &&
+                    entry.authMode == AUTH_MODE_CASE &&
+                    entry.subjects == listOf(switchNodeId) &&
+                    entry.targets != null
+        }
+        if (ownIndex >= 0) {
+            val own = existingAcl[ownIndex]!!
+            existingAcl[ownIndex] = ChipStructs.AccessControlClusterAccessControlEntryStruct(
+                own.privilege,
+                own.authMode,
+                own.subjects,
+                ArrayList(own.targets!!).apply { add(newTarget) },
+                own.fabricIndex,
+            )
+        } else {
+            existingAcl.add(
+                ChipStructs.AccessControlClusterAccessControlEntryStruct(
+                    /* privilege */ PRIVILEGE_OPERATE,
+                    /* authMode */ AUTH_MODE_CASE,
+                    /* subjects */ arrayListOf(switchNodeId),
+                    /* targets */ arrayListOf(newTarget),
+                    /* fabricIndex */ fabricIndex
+                )
+            )
+        }
 
         // Write full list
         cluster.awaitWriteAcl(existingAcl)
@@ -382,6 +412,8 @@ internal class BindingControllerImpl(
             get() = "BindingLightSwitch"
 
         private const val ROOT_ENDPOINT: Int = 0
+        private const val PRIVILEGE_OPERATE: Int = 3
+        private const val AUTH_MODE_CASE: Int = 2
     }
 }
 

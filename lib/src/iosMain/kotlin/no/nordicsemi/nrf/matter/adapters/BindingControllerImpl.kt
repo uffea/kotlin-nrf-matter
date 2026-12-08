@@ -16,7 +16,8 @@ internal class BindingControllerImpl : BindingController {
         sourceEndpoint: Int,
         targetNodeId: DeviceId,
         targetEndpoint: Int,
-        clusterId: Long
+        clusterId: Long,
+        knownNodeIds: Set<Long>,
     ) {
         return suspendCancellableCoroutine { continuation ->
             binder.bindWithSource(

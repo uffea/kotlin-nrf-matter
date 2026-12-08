@@ -1,5 +1,8 @@
 package no.nordicsemi.nrf.matter.api
 
+import no.nordicsemi.nrf.matter.commission.DirectCommissioner
+import no.nordicsemi.nrf.matter.controller.AccessController
+import no.nordicsemi.nrf.matter.controller.ThreadBorderRouterClient
 import kotlinx.coroutines.CoroutineDispatcher
 import no.nordicsemi.nrf.matter.cluster.MatterClient
 import no.nordicsemi.nrf.matter.commission.FinaliseCommissioningUseCase
@@ -22,4 +25,7 @@ internal class MatterDependencies(val platform: MatterPlatformDependencies) {
     val bindingLogsProvider: BindingLogsProvider get() = platform.bindingLogsProvider
     val matterDecommissioner: MatterDecommissioner get() = platform.matterDecommissioner
     val ioDispatcher: CoroutineDispatcher get() = platform.ioDispatcher
+    val accessController: AccessController get() = platform.accessController
+    val directCommissioner: DirectCommissioner get() = platform.directCommissioner
+    val threadBorderRouterClient: ThreadBorderRouterClient get() = platform.threadBorderRouterClient
 }

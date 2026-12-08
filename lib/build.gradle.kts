@@ -262,6 +262,8 @@ kotlin {
             // Home API SDK, resolved from the flat `mavenLocal` directory in this repo.
             implementation(libs.play.services.home)
             implementation(libs.play.services.types)
+            // Thread Network API: shows which Thread network Google Play Services provisions.
+            implementation("com.google.android.gms:play-services-threadnetwork:16.2.1")
             implementation(libs.androidx.activity.compose)
             implementation(libs.jetbrains.compose.runtime)
             implementation(libs.room.runtime)
